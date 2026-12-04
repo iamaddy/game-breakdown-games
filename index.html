@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07090f">
+<meta name="description" content="三个能玩的 Three.js 竖屏小游戏：投篮、射击、任意球。来自“游戏拆解”短视频系列。">
+<title>游戏拆解 · 可玩版 | Game Breakdown, Playable</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
+<style>
+  :root { --bg: #07090f; --card: #111622; --line: #222a3b; --dim: #8a93a6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; background: radial-gradient(1200px 600px at 50% -10%, #1a2238 0%, var(--bg) 60%);
+    color: #fff; font-family: -apple-system, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: clamp(28px, 6vw, 64px) 20px 48px; }
+  header { text-align: center; margin-bottom: clamp(24px, 5vw, 48px); }
+  .tag { display: inline-block; padding: 5px 14px; border-radius: 99px; background: #ff7a2f; color: #160a03; font-weight: 900; font-size: 13px; letter-spacing: .05em; }
+  h1 { margin: 14px 0 6px; font-size: clamp(34px, 7vw, 60px); font-weight: 900; letter-spacing: .02em; }
+  .en { margin: 0; color: var(--dim); letter-spacing: .2em; text-transform: uppercase; font-size: 13px; font-weight: 700; }
+  .lead { max-width: 620px; margin: 18px auto 0; color: #c9d1e0; line-height: 1.7; font-size: 15px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+  a.game { display: block; text-decoration: none; color: inherit; background: var(--card); border: 1px solid var(--line);
+    border-radius: 22px; overflow: hidden; transition: transform .2s cubic-bezier(.2,.9,.3,1.2), border-color .2s; }
+  a.game:hover, a.game:focus-visible { transform: translateY(-4px); border-color: var(--acc); outline: none; }
+  .shot { aspect-ratio: 9 / 12; background-size: cover; background-position: center 30%; position: relative; }
+  .shot::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, var(--card)); }
+  .body { padding: 4px 20px 22px; }
+  .body h2 { margin: 0; font-size: 24px; font-weight: 900; }
+  .body h2 small { color: var(--dim); font-size: 13px; font-weight: 700; letter-spacing: .12em; margin-left: 6px; text-transform: uppercase; }
+  .body p { margin: 8px 0 14px; color: #c9d1e0; font-size: 14px; line-height: 1.6; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips span { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); color: #dfe5f0; }
+  .play { display: inline-block; margin-top: 16px; padding: 10px 22px; border-radius: 99px; background: var(--acc); color: #120803; font-weight: 900; font-size: 15px; }
+  footer { margin-top: 40px; text-align: center; color: var(--dim); font-size: 13px; line-height: 1.8; }
+  footer a { color: #c9d1e0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="tag">游戏拆解 · 可玩版</span>
+    <h1>三个能玩的小游戏</h1>
+    <p class="en">Game Breakdown · Playable</p>
+    <p class="lead">短视频里拆过的三个游戏，做成了真的能玩的网页版。全部是一个 HTML 文件 + Three.js，物理、碰撞和手感反馈都是自己写的。手机竖屏或电脑都能玩。</p>
+  </header>
+
+  <div class="grid">
+    <a class="game" href="basketball/" style="--acc:#ff7a2f">
+      <div class="shot" style="background-image:url(screenshots/basketball.jpg)"></div>
+      <div class="body">
+        <h2>60 秒投篮机<small>Hoop Rush</small></h2>
+        <p>向上滑动投篮。空心、连进、火球；每 10 秒篮筐会动、起风、变小。</p>
+        <div class="chips"><span>抛物线</span><span>篮筐碰撞</span><span>得分感应区</span><span>网摆动</span></div>
+        <span class="play">开始玩 ▶</span>
+      </div>
+    </a>
+    <a class="game" href="shooter/" style="--acc:#ff5a36">
+      <div class="shot" style="background-image:url(screenshots/shooter.jpg)"></div>
+      <div class="body">
+        <h2>60 秒靶场<small>Range Rush</small></h2>
+        <p>第一人称打靶。射线判定、固定弹道压枪、爆头 4 倍伤害，靶人越来越远越来越快。</p>
+        <div class="chips"><span>射线判定</span><span>后坐力</span><span>分部位碰撞盒</span><span>击杀停顿</span></div>
+        <span class="play">开始玩 ▶</span>
+      </div>
+    </a>
+    <a class="game" href="soccer/" style="--acc:#3ddc84">
+      <div class="shot" style="background-image:url(screenshots/soccer.jpg)"></div>
+      <div class="body">
+        <h2>任意球挑战<small>Free Kick</small></h2>
+        <p>划弧线踢出香蕉球，绕过人墙、骗过门将。3 条命，越进越难。</p>
+        <div class="chips"><span>马格努斯效应</span><span>胶囊体碰撞</span><span>门将预判</span><span>球网形变</span></div>
+        <span class="play">开始玩 ▶</span>
+      </div>
+    </a>
+  </div>
+
+  <footer>
+    Three.js r160 · 无构建、无依赖安装 · No build step<br>
+    MIT License
+  </footer>
+</main>
+</body>
+</html>

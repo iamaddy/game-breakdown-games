@@ -1,0 +1,60 @@
+/* 三个游戏共用的外壳样式：9:16 竖屏舞台 + 菜单浮层 */
+:root { --bg: #07090f; --acc: #ff7a2f; --ink: #fff; --dim: rgba(255,255,255,.66); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+body { display: flex; align-items: center; justify-content: center; }
+
+#stage { position: relative; container-type: size;
+  width: min(100vw, 100dvh * 9 / 16); height: min(100dvh, 100vw * 16 / 9); }
+#out { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#out:active { cursor: grabbing; }
+
+/* 右上角小按钮 */
+#chrome { position: absolute; top: 2.2cqh; right: 3cqw; display: flex; gap: 2cqw; z-index: 5; }
+#chrome button { width: 10cqw; height: 10cqw; border-radius: 50%; border: 1px solid rgba(255,255,255,.22);
+  background: rgba(10,14,24,.55); color: #fff; font-size: 4.6cqw; cursor: pointer; display: grid; place-items: center;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+#chrome button:hover { border-color: var(--acc); }
+body:not(.playing) #pauseBtn { display: none; }
+
+/* 浮层：开始 / 暂停 / 结束 */
+.overlay { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+  background: rgba(5,8,16,.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+.overlay.show { opacity: 1; pointer-events: auto; }
+.card { width: 84cqw; text-align: center; transform: translateY(2cqh) scale(.97); transition: transform .35s cubic-bezier(.2,.9,.3,1.2); }
+.overlay.show .card { transform: none; }
+.tag { display: inline-block; padding: .6cqh 3cqw; border-radius: 99px; background: var(--acc); color: #160a03;
+  font-weight: 900; font-size: 3.4cqw; letter-spacing: .05em; }
+.card h1 { margin: 2cqh 0 0; font-size: 13cqw; font-weight: 900; line-height: 1.05; letter-spacing: .02em; }
+.card .en { margin: .6cqh 0 0; color: var(--dim); font-size: 3.6cqw; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
+.how { list-style: none; padding: 0; margin: 4cqh 0 0; text-align: left; display: grid; gap: 1.4cqh; }
+.how li { display: flex; gap: 3cqw; align-items: flex-start; font-size: 3.9cqw; line-height: 1.45;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 3.5cqw; padding: 1.4cqh 3.5cqw; }
+.how li b { color: var(--acc); }
+.how li small { display: block; color: var(--dim); font-size: 3.1cqw; }
+.how .ic { font-size: 5.4cqw; line-height: 1.2; }
+.primary { margin-top: 4.5cqh; width: 100%; padding: 2.2cqh 0; border: 0; border-radius: 99px; cursor: pointer;
+  background: var(--acc); color: #160a03; font: 900 5.6cqw/1 inherit; letter-spacing: .1em;
+  box-shadow: 0 1cqh 4cqh color-mix(in srgb, var(--acc) 45%, transparent); transition: transform .12s; }
+.primary:active { transform: scale(.97); }
+.ghost { margin-top: 1.6cqh; width: 100%; padding: 1.8cqh 0; border-radius: 99px; cursor: pointer;
+  background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.3); font: 700 4.2cqw/1 inherit; }
+.best { margin: 2.4cqh 0 0; color: var(--dim); font-size: 3.6cqw; }
+.best b { color: #ffd24a; font-size: 4.4cqw; }
+.back { display: inline-block; margin-top: 2.4cqh; color: var(--dim); font-size: 3.5cqw; text-decoration: none; }
+.back:hover { color: #fff; }
+
+.big { margin: 1cqh 0 0; font-size: 24cqw; font-weight: 900; line-height: 1; color: #fff;
+  text-shadow: 0 0 6cqw color-mix(in srgb, var(--acc) 70%, transparent); }
+.newbest { display: none; margin-top: 1cqh; color: #ffd24a; font-weight: 900; font-size: 4.4cqw; }
+.newbest.on { display: block; animation: pop .5s cubic-bezier(.2,.9,.3,1.4); }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2cqw; margin-top: 3.5cqh; }
+.stats div { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 3cqw; padding: 1.6cqh 0; }
+.stats b { display: block; font-size: 6.4cqw; font-weight: 900; }
+.stats span { color: var(--dim); font-size: 3.1cqw; }
+
+@media (prefers-reduced-motion: reduce) { .overlay, .card { transition: none; } .newbest.on { animation: none; } }
