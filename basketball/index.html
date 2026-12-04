@@ -23,7 +23,7 @@
       <h1>60 秒投篮机</h1>
       <p class="en">Hoop Rush</p>
       <ul class="how">
-        <li><span class="ic">👆</span><span>按住<b>向上滑动</b>出手：方向定角度，长度定力度<small>Swipe up. Direction = aim, length = power.</small></span></li>
+        <li><span class="ic">👆</span><span>按住<b>向上滑动</b>，滑进<b>绿色松手区</b>就松手：方向定角度，长度定力度<small>Swipe up and let go inside the green zone.</small></span></li>
         <li><span class="ic">🎯</span><span>进球 2 分，<b>空心 +1</b>，连进 3 球变<b>火球</b>得分翻倍<small>Swish +1. 3 in a row = fireball, double points.</small></span></li>
         <li><span class="ic">📈</span><span>每 10 秒变难：篮筐会动、起风、篮筐变小<small>Every 10s: moving hoop, wind, smaller rim.</small></span></li>
       </ul>
@@ -846,15 +846,20 @@ const clamp01 = t => Math.max(0, Math.min(1, t));
 
 // ───────────────────────── 游戏：60 秒投篮机 ─────────────────────────
 const ROUND = 60;
-// 难度时间表：每 10 秒加一点。amp/spd = 篮筐左右移动幅度/速度，wind = 风力倍数
+// 难度时间表：约每 10 秒加一点。amp/spd = 篮筐左右移动幅度/速度，wind = 风力倍数
+// sweet = 力度甜区（±比例），assist = 方向吸附强度（0~1），predict = 预测线长度（秒，0 = 不画）
 const LEVELS = [
-  { at: 0,  name: '热身',         en: 'WARM-UP',        amp: 0,    spd: 0,   wind: 0,   small: false, predict: true, sweet: 0.11 },
-  { at: 10, name: '篮筐动起来了', en: 'MOVING HOOP',    amp: 0.5,  spd: 0.9, wind: 0,   small: false },
-  { at: 20, name: '起风了',       en: 'WIND',           amp: 0.5,  spd: 0.9, wind: 0.8, small: false },
-  { at: 30, name: '篮筐更快',     en: 'FASTER',         amp: 0.85, spd: 1.3, wind: 0.8, small: false },
-  { at: 40, name: '篮筐变小',     en: 'SMALLER RIM',    amp: 0.85, spd: 1.3, wind: 1.0, small: true },
-  { at: 50, name: '最后冲刺',     en: 'FINAL PUSH',     amp: 1.05, spd: 1.7, wind: 1.2, small: true },
+  { at: 0,  name: '热身',         en: 'WARM-UP',     amp: 0,    spd: 0,   wind: 0,   small: false, sweet: 0.14, assist: 0.8, predict: 1.0 },
+  { at: 12, name: '篮筐动起来了', en: 'MOVING HOOP', amp: 0.45, spd: 0.8, wind: 0,   small: false, sweet: 0.13, assist: 0.75, predict: 0.6 },
+  { at: 22, name: '起风了',       en: 'WIND',        amp: 0.3,  spd: 0.8, wind: 0.6, small: false, sweet: 0.12, assist: 0.7, predict: 0.6 },
+  { at: 32, name: '篮筐更快',     en: 'FASTER',      amp: 0.7,  spd: 1.2, wind: 0.6, small: false, sweet: 0.11, assist: 0.65, predict: 0.45 },
+  { at: 42, name: '篮筐变小',     en: 'SMALLER RIM', amp: 0.7,  spd: 1.2, wind: 0.8, small: true,  sweet: 0.1,  assist: 0.6, predict: 0.4 },
+  { at: 51, name: '最后冲刺',     en: 'FINAL PUSH',  amp: 0.9,  spd: 1.5, wind: 0.9, small: true,  sweet: 0.09, assist: 0.55, predict: 0.35 },
 ];
+const RIM_GAME_SMALL = 0.205;  // 后期“篮筐变小”的半径（标准 0.2286）
+const SQUASH = 0.07;  // 松手区里力度误差只保留 7%：在绿区松手，力度基本就对了
+const ANG_K = 0.4, ANG_MAX = 1.1, ASSIST_WIN = 0.16;  // 滑动角度 → 出手偏角的系数、上限、方向吸附窗口（弧度）
+const TIPS = { long: ['力度大了', '少滑一点'], short: ['力度小了', '多滑一点'], left: ['偏左了', '往右一点'], right: ['偏右了', '往左一点'] };
 
 const Q = quality();
 renderer.setPixelRatio(Q); renderer.setSize(W, H, false);
@@ -869,24 +874,53 @@ const app = {
   s: { cam: 'back', debug: false, trail: false, formula: false, split: false, showScore: true, wind: false },
   juice: { net: true, shake: true, slowmo: true, particles: true, sound: true, popup: true, fire: true },
   clock: 0, drag: null, predictPts: null, flash: 0, freezeText: null,
-  wind: 0, windLevel: 0, moveAmp: 0, moveTarget: 0, moveSpd: 0, rimR: RIM_R0, predict: true,
-  sweet: 0.1,
+  wind: 0, windLevel: 0, moveAmp: 0, moveTarget: 0, moveSpd: 0, rimR: RIM_R0, predict: 1,
+  sweet: 0.14, assist: 0.8, inZone: false, tip: null,
 
   init() { this.main = new World(this.juice, null); },
 
   // 同一个手法 → 同一个结果：“完美滑动”永远对应无风时的空心解
-  baseV() { return this._base ??= aimSwish({ cx: HOOP0.x, cy: HOOP0.y, cz: HOOP0.z, R: RIM_R0, wind: 0 }); },
-  // 力度“甜区”：完美长度附近 ±SWEET 内的误差被压缩到 15%，手感更宽容；越往后甜区越窄
+  // 再把它放到“能进的力度区间”正中间，这样力度偏大偏小的容错是对称的
+  baseV() {
+    if (this._base) return this._base;
+    const env = { cx: HOOP0.x, cy: HOOP0.y, cz: HOOP0.z, R: RIM_GAME_SMALL, wind: 0 }, b = aimSwish({ ...env, R: RIM_R0 });
+    let run = [], bestRun = [];
+    for (let k = 0.95; k <= 1.06; k += 0.002) {
+      if (simulate({ x: b.x * k, y: b.y * k, z: b.z * k }, env).scored) { run.push(k); if (run.length > bestRun.length) bestRun = run; }
+      else run = [];
+    }
+    const c = bestRun.length ? (bestRun[0] + bestRun[bestRun.length - 1]) / 2 : 1;
+    return this._base = { x: b.x * c, y: b.y * c, z: b.z * c };
+  },
+  // 现在出手，要往哪个方向滑才能正好进：算上篮筐移动和风（只用来做方向吸附）
+  idealAng() {
+    const b = this.baseV(), T = (HOOP0.z - P0.z) / b.z;
+    const hx = HOOP0.x + this.moveAmp * Math.sin(this.main.phase + T * this.moveSpd);
+    const vx = (hx - P0.x - 0.5 * this.wind * T * T) / T;
+    return Math.asin(Math.max(-0.95, Math.min(0.95, vx / -b.z))) / ANG_K;
+  },
+  // 宽容的手感：
+  //  力度“甜区”：完美长度附近 ±sweet 内（绿色松手区）的误差压缩到 SQUASH 倍
+  //  方向吸附：离正确方向 ±ASSIST_WIN 以内的误差按 assist 比例收拢
   dragToV(dx, dy) {
     const len = Math.hypot(dx, dy), e = len / L0 - 1, d = this.sweet, a = Math.abs(e);
-    const s = 1 + Math.sign(e) * (a <= d ? a * 0.15 : d * 0.15 + (a - d));
-    const ang = Math.max(-0.6, Math.min(0.6, Math.atan2(dx, -dy))), yaw = ang * 0.3;
-    const b = this.baseV();
+    const s = 1 + Math.sign(e) * (a <= d ? a * SQUASH : d * SQUASH + (a - d));
+    let ang = Math.atan2(dx, -dy);
+    const ideal = this.idealAng(), err = ang - ideal, ae = Math.abs(err), k = 1 - this.assist;
+    ang = ideal + Math.sign(err) * (ae <= ASSIST_WIN ? ae * k : ASSIST_WIN * k + (ae - ASSIST_WIN));
+    ang = Math.max(-ANG_MAX, Math.min(ANG_MAX, ang));
+    const yaw = ang * ANG_K, b = this.baseV();
     return { x: b.x * s - b.z * s * Math.sin(yaw), y: b.y * s, z: b.z * s * Math.cos(yaw) };
   },
   dragInfo(d) {
     const dx = d.x - d.x0, dy = d.y - d.y0, len = Math.hypot(dx, dy);
     return { dx, dy, len, deg: Math.round(Math.atan2(dx, -dy) * 180 / Math.PI), pow: Math.round(len / L0 * 100) };
+  },
+  // -1 = 力度不够，0 = 在松手区，1 = 拉过头了
+  zoneOf(d) {
+    const { dy, len } = this.dragInfo(d), e = len / L0 - 1;
+    if (dy >= 0 || Math.abs(e) <= this.sweet) return dy >= 0 ? -1 : 0;
+    return e < 0 ? -1 : 1;
   },
   canShoot() { const w = this.main; return game.state === 'play' && !(w.active && !(w.shot && w.shot.ended)); },
   release() {
@@ -894,8 +928,21 @@ const app = {
     if (!d) return;
     const { dx, dy, len } = this.dragInfo(d);
     if (len < 60 || dy > 0 || !this.canShoot()) return;
-    game.shots++; game.hintT = -1;
-    this.main.shoot(this.dragToV(dx, dy));
+    game.shots++; game.hintT = -1; this.tip = null;
+    const v = this.dragToV(dx, dy);
+    this.main.shoot(v);
+    this.main.shot.diag = this.diagnose(v);
+  },
+  // 不跑完整物理，只看球下落到篮筐高度时离篮筐多远：判断是力度问题还是方向问题
+  diagnose(v) {
+    const cy = HOOP0.y, disc = v.y * v.y - 2 * G * (cy - P0.y);
+    if (disc < 0) return 'short';
+    const t = (v.y + Math.sqrt(disc)) / G;
+    const x = P0.x + v.x * t + 0.5 * this.wind * t * t, z = P0.z + v.z * t;
+    const hx = HOOP0.x + this.moveAmp * Math.sin(this.main.phase + t * this.moveSpd);
+    const dx = x - hx, dz = z - HOOP0.z;
+    if (Math.abs(dx) > this.main.R * 0.7 && Math.abs(dx) > Math.abs(dz)) return dx > 0 ? 'right' : 'left';
+    return dz < 0 ? 'long' : 'short';
   },
 
   // 得分规则：2 分，空心 +1，火球状态翻倍
@@ -914,8 +961,8 @@ const app = {
     const L = LEVELS[i];
     game.level = i; game.banner = { t: 0, i };
     this.moveTarget = L.amp; this.moveSpd = L.spd; this.windLevel = L.wind;
-    this.rimR = L.small ? RIM_SMALL : RIM_R0; this.predict = !!L.predict;
-    this.sweet = L.sweet ?? 0.08;
+    this.rimR = L.small ? RIM_GAME_SMALL : RIM_R0; this.predict = L.predict;
+    this.sweet = L.sweet; this.assist = L.assist;
     this.rollWind();
     if (i > 0 && Sound.ctx) Sound.pop();
   },
@@ -927,7 +974,7 @@ const app = {
     Sound.init(); applyMute();
     Object.assign(game, { state: 'play', time: ROUND, elapsed: 0, shots: 0, makes: 0, swishes: 0, bestCombo: 0, buzzerShot: false, hintT: 0 });
     this.main.reset(); this.main.phase = 0; this.moveAmp = 0; this.wind = 0;
-    this.drag = null; this.predictPts = null; this.freezeText = null; this.flash = 0;
+    this.drag = null; this.predictPts = null; this.freezeText = null; this.flash = 0; this.tip = null; this.inZone = false;
     this.setLevel(0);
     show(null);
   },
@@ -969,16 +1016,25 @@ const app = {
     // 球卡住（极少见）时兜底
     if (w.active && w.shot && !w.shot.ended && w.flightT > 6) w.handle({ type: 'floor', s: 0 });
     // 每次出手结束后重新随机风向
-    if (w.shot && w.shot.ended && !w.shot.windRolled) { w.shot.windRolled = true; if (game.state === 'play') this.rollWind(); }
+    if (w.shot && w.shot.ended && !w.shot.windRolled) {
+      w.shot.windRolled = true;
+      if (!w.shot.scored && w.shot.diag && game.state === 'play') this.tip = { k: w.shot.diag, t: 0 };
+      if (game.state === 'play') this.rollWind();
+    }
+    if (this.tip) { this.tip.t += dt; if (this.tip.t > 2.4) this.tip = null; }
+    // 力度进入“松手区”的一瞬间：手机震一下 + 轻提示音
+    const zone = !!this.drag && this.zoneOf(this.drag) === 0;
+    if (zone && !this.inZone) { navigator.vibrate?.(12); Sound.tone('sine', 1250, 1650, 0.07, 0.07); }
+    this.inZone = zone;
 
     this.moveAmp += (this.moveTarget - this.moveAmp) * Math.min(1, dt * 1.2);
 
-    // 预测线（只在热身阶段出现：降低入门难度）
+    // 预测线：越往后越短（降低入门难度，后面靠自己）
     if (this.drag && this.predict && playing) {
       const { dx, dy, len } = this.dragInfo(this.drag);
       if (len > 30 && dy < 0) {
         const v = this.dragToV(dx, dy), pts = [];
-        for (let t = 0.05; t <= 0.5; t += 0.045)
+        for (let t = 0.05; t <= this.predict; t += 0.045)
           pts.push({ x: P0.x + v.x * t + 0.5 * this.wind * t * t, y: P0.y + v.y * t - 0.5 * G * t * t, z: P0.z + v.z * t });
         this.predictPts = pts;
       } else this.predictPts = null;
@@ -1038,23 +1094,48 @@ const app = {
       g.save(); g.globalAlpha = a;
       arrow(g, W / 2, 1680, W / 2, y - 120, 'rgba(255,255,255,.9)', 12);
       g.restore();
-      txt(g, '按住向上滑动 投篮', W / 2, 1760, { size: 48, color: '#fff', w: 800, stroke: 10, alpha: a });
+      txt(g, '按住向上滑，滑到绿色区松手', W / 2, 1760, { size: 48, color: '#fff', w: 800, stroke: 10, alpha: a });
     }
-    // 拖动箭头
+    // 拖动：以按下点为圆心画一圈“松手区”，手指滑进绿色带就松手
     if (this.drag) {
-      const d = this.drag, info = this.dragInfo(d);
+      const d = this.drag, info = this.dragInfo(d), z = this.zoneOf(d);
+      const col = z === 0 ? '#3dff8a' : z > 0 ? '#ff6a5a' : '#ffffff';
+      const r0 = L0 * (1 - this.sweet), r1 = L0 * (1 + this.sweet), a0 = -Math.PI / 2 - 0.75, a1 = -Math.PI / 2 + 0.75;
+      g.save();
+      g.lineCap = 'butt';
+      g.lineWidth = r1 - r0; g.strokeStyle = z === 0 ? 'rgba(61,255,138,.42)' : 'rgba(61,255,138,.2)';
+      g.beginPath(); g.arc(d.x0, d.y0, (r0 + r1) / 2, a0, a1); g.stroke();
+      g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.35)'; g.setLineDash([10, 12]);
+      g.beginPath(); g.arc(d.x0, d.y0, r0, a0, a1); g.stroke();
+      g.beginPath(); g.arc(d.x0, d.y0, r1, a0, a1); g.stroke();
+      g.restore();
+      const ly = d.y0 - r1 - 34;
+      if (ly > 330 && z !== 0) txt(g, '滑到绿色区松手', d.x0, ly, { size: 34, color: '#3dff8a', w: 800, stroke: 6, alpha: 0.85 });
+      // 力度条：在箭头旁边，绿色段就是松手区
       if (info.len > 8) {
-        g.save(); g.shadowColor = 'rgba(255,190,90,.9)'; g.shadowBlur = 30;
-        arrow(g, d.x0, d.y0, d.x, d.y, 'rgba(255,255,255,.95)', 14); g.restore();
-        const mx = Math.min(W - 330, (d.x0 + d.x) / 2 + 70), my = (d.y0 + d.y) / 2;
-        box(g, mx, my - 70, 260, 140, 24, 'rgba(8,14,28,.78)', 'rgba(255,214,74,.7)');
-        txt(g, `方向 ${info.deg}°`, mx + 26, my - 30, { size: 38, align: 'left', color: '#fff', w: 800 });
-        const p = info.pow, good = Math.abs(p - 100) <= this.sweet * 100;
-        txt(g, `力度 ${p}%`, mx + 26, my + 32, { size: 38, align: 'left', color: good ? '#3dff8a' : '#ffd24a', w: 800 });
+        g.save(); g.shadowColor = z === 0 ? 'rgba(61,255,138,.9)' : 'rgba(255,190,90,.9)'; g.shadowBlur = 30;
+        arrow(g, d.x0, d.y0, d.x, d.y, col, 14); g.restore();
+        const bx = Math.min(W - 70, Math.max(40, d.x + (d.x > W - 260 ? -150 : 90))), bh = 300, by = Math.max(320, Math.min(H - bh - 40, d.y - bh / 2));
+        const fill = clamp01(info.len / (L0 * 1.5)), zlo = (1 - this.sweet) / 1.5, zhi = (1 + this.sweet) / 1.5;
+        box(g, bx, by, 34, bh, 17, 'rgba(8,14,28,.75)', 'rgba(255,255,255,.35)');
+        g.fillStyle = 'rgba(61,255,138,.55)'; g.fillRect(bx + 3, by + bh * (1 - zhi), 28, bh * (zhi - zlo));
+        g.fillStyle = col; g.fillRect(bx + 9, by + bh * (1 - fill), 16, bh * fill);
+        txt(g, `${info.pow}%`, bx + 17, by + bh + 30, { size: 30, color: col, w: 900, stroke: 5 });
       }
       g.save();
-      g.fillStyle = 'rgba(255,255,255,.3)'; g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 6;
-      g.beginPath(); g.arc(d.x, d.y, 44, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = z === 0 ? 'rgba(61,255,138,.4)' : 'rgba(255,255,255,.3)'; g.strokeStyle = col; g.lineWidth = 6;
+      g.beginPath(); g.arc(d.x, d.y, z === 0 ? 50 : 44, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.restore();
+      if (z === 0) txt(g, '松手！', d.x, d.y - 95, { size: 56, color: '#3dff8a', w: 900, stroke: 10 });
+      else if (z > 0) txt(g, '拉过头了', d.x, d.y - 95, { size: 44, color: '#ff6a5a', w: 900, stroke: 9 });
+    }
+    // 没进：告诉玩家差在哪
+    if (this.tip && !this.drag) {
+      const [a, b] = TIPS[this.tip.k], u = easeOutBack(clamp01(this.tip.t / 0.3)), al = 1 - clamp01((this.tip.t - 1.9) / 0.5);
+      g.save(); g.globalAlpha = al; g.translate(W / 2, 1480); g.scale(u, u);
+      pill(g, -230, -62, 460, 124, 'rgba(8,14,28,.8)', 'rgba(255,214,74,.7)');
+      txt(g, a, 0, -18, { size: 46, color: '#ffd24a', w: 900 });
+      txt(g, b, 0, 32, { size: 34, color: '#fff', w: 700 });
       g.restore();
     }
     // 时间到 / 压哨
