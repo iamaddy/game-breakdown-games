@@ -79,12 +79,15 @@ function physStep(b, env, dt, ev) {
   b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
   let hx = b.x - env.cx, hz = b.z - env.cz, hd = Math.hypot(hx, hz);
 
-  // 网：进入网兜后减速、往中间收
+  // 网：网兜会把水平速度基本吃掉，穿网后球接近垂直落下
   if (b.y < env.cy && b.y > env.cy - 0.45 && hd < env.R) {
-    const d = Math.exp(-3 * dt);
-    b.vx *= d; b.vz *= d; b.vy *= Math.exp(-1.0 * dt);
-    b.vx -= hx * 10 * dt; b.vz -= hz * 10 * dt;
+    const d = Math.exp(-28 * dt);
+    b.vx *= d; b.vz *= d; b.vy *= Math.exp(-1.6 * dt);
+    b.vx -= hx * 14 * dt; b.vz -= hz * 14 * dt;
+    b.inNet = true;
   }
+  // 刚出网兜：残余水平速度再压一下
+  if (b.inNet && b.y <= env.cy - 0.45 && b.y > env.cy - 1.2) { const d2 = Math.exp(-12 * dt); b.vx *= d2; b.vz *= d2; }
 
   // 篮筐：圆环上离球心最近的点
   {
